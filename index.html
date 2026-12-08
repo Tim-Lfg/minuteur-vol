@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#050505">
+  <meta name="description" content="Flight preparation countdown timer">
+  <title>FlightPrepTimer</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <style>
+    :root { color-scheme: dark; --bg:#050505; --panel:#141414; --muted:#858585; --orange:#ff9f1c; --red:#ff4545; --line:#292929; }
+    * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    html,body { margin:0; min-height:100%; background:var(--bg); color:#f5f5f5; font-family:Inter,Roboto,"Arial",sans-serif; }
+    body { min-height:100svh; padding: max(18px, env(safe-area-inset-top)) 16px max(22px, env(safe-area-inset-bottom)); }
+    button,input { font:inherit; }
+    .app { width:min(100%,520px); margin:0 auto; }
+    header { text-align:center; padding:4px 0 18px; }
+    .date { color:#969696; font-size:12px; letter-spacing:.06em; text-transform:uppercase; margin-bottom:3px; }
+    .clock { font-variant-numeric:tabular-nums; font-size:clamp(42px,11vw,58px); line-height:1.08; font-weight:650; letter-spacing:.015em; }
+    .clock-seconds { font-size:.5em; }
+    .divider { height:1px; background:var(--line); margin:12px 0 18px; }
+    .blocks { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; width:min(100%,260px); margin:0 auto; }
+    .block { text-align:center; min-width:0; }
+    .block label { display:block; color:var(--orange); font-size:11px; font-weight:750; letter-spacing:.13em; margin-bottom:7px; }
+    .block-time { position:relative; width:100%; border-radius:8px; color:var(--orange); font-size:clamp(52px,14vw,70px); font-weight:650; font-variant-numeric:tabular-nums; line-height:1.3; }
+    .block-time-value { display:block; text-align:center; pointer-events:none; }
+    .block-time input { position:absolute; inset:0; width:100%; height:100%; min-width:0; margin:0; padding:0; border:0; opacity:0; cursor:pointer; }
+    .block-time:focus-within { background:#17120a; box-shadow:0 0 0 1px #69420e; }
+    .main-countdown { text-align:center; font-size:clamp(48px,13vw,66px); font-weight:650; letter-spacing:.015em; line-height:1.2; font-variant-numeric:tabular-nums; padding:13px 0 10px; white-space:nowrap; }
+    .main-countdown.past { color:var(--red); }
+    .section-head { display:flex; align-items:center; justify-content:space-between; margin:0 1px 11px; }
+    .section-title { font-size:12px; letter-spacing:.13em; font-weight:750; color:#ddd; }
+    .section-actions { display:flex; align-items:center; gap:7px; }
+    .add-milestone { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; padding:0; border:1px solid #484848; border-radius:50%; background:#171717; color:#f5f5f5; font-size:22px; line-height:1; cursor:pointer; }
+    .add-milestone:disabled { opacity:.35; cursor:not-allowed; }
+    .restore { display:none; border:1px solid #484848; color:#ddd; background:#171717; border-radius:20px; padding:6px 10px; font-size:11px; }
+    .restore.visible { display:inline-flex; align-items:center; gap:6px; }
+    .events { display:flex; flex-direction:column; gap:7px; }
+    .event { appearance:none; width:100%; position:relative; display:flex; align-items:center; justify-content:space-between; gap:12px; background:var(--panel); border:1px solid #1d1d1d; border-radius:10px; min-height:66px; padding:10px 13px; overflow:hidden; touch-action:pan-y; user-select:none; color:inherit; font:inherit; text-align:left; cursor:pointer; transition:background .16s ease; }
+    .event:focus-visible { outline:2px solid var(--orange); outline-offset:2px; }
+    .event:active { background:#242424; }
+    .event.overdue:active { background:#351010; }
+    .event:after { content:""; position:absolute; inset:0 auto 0 0; width:3px; background:transparent; }
+    .event.overdue { background:#260d0d; border-color:#542020; }
+    .event.overdue:after { background:var(--red); }
+    .event-info { min-width:0; display:flex; flex-direction:column; gap:4px; }
+    .event-name { font-size:14px; font-weight:600; color:#f2f2f2; }
+    .event-time { font-size:12px; color:#969696; font-variant-numeric:tabular-nums; }
+    .event-count { flex:0 0 auto; font-size:clamp(16px,4.5vw,19px); font-weight:620; font-variant-numeric:tabular-nums; color:#f5f5f5; }
+    .event.overdue .event-name,.event.overdue .event-time,.event.overdue .event-count { color:#ff6969; }
+    .empty { color:#777; text-align:center; font-size:13px; padding:20px 8px; }
+    .bottom-tools { display:flex; justify-content:center; align-items:center; gap:10px; margin-top:19px; }
+    .tool { display:inline-flex; align-items:center; gap:7px; border:1px solid #303030; border-radius:22px; background:#111; color:#aaa; padding:9px 13px; font-size:12px; }
+    .tool.active { color:#ffd18a; border-color:#80500f; background:#1d160c; }
+    .tool svg { width:15px; height:15px; }
+    .hint { color:#666; text-align:center; font-size:10px; margin-top:12px; }
+    .milestone-dialog { width:min(calc(100vw - 32px),360px); border:1px solid #383838; border-radius:14px; padding:20px; background:#141414; color:#f5f5f5; box-shadow:0 18px 60px #000a; }
+    .milestone-dialog::backdrop { background:#000b; }
+    .milestone-dialog h2 { margin:0 0 18px; font-size:17px; font-weight:700; }
+    .milestone-field { display:flex; flex-direction:column; gap:7px; margin:0 0 15px; color:#c9c9c9; font-size:12px; }
+    .milestone-field input { width:100%; min-height:42px; border:1px solid #3b3b3b; border-radius:8px; padding:9px 11px; background:#090909; color:#f5f5f5; font-size:16px; }
+    .milestone-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
+    .milestone-button { border:1px solid #414141; border-radius:20px; padding:9px 14px; background:#202020; color:#eee; font-size:13px; cursor:pointer; }
+    .milestone-button.primary { border-color:#80500f; background:#2b1e0d; color:#ffd18a; }
+    .toast { position:fixed; left:50%; bottom:calc(22px + env(safe-area-inset-bottom)); transform:translate(-50%,15px); opacity:0; pointer-events:none; background:#292929; color:#fff; padding:10px 15px; border-radius:22px; font-size:12px; transition:.2s; white-space:nowrap; }
+    .toast.show { opacity:1; transform:translate(-50%,0); }
+    @media (max-height:760px) { body { padding-top:max(10px,env(safe-area-inset-top)); } header { padding-bottom:10px; } .divider { margin:9px 0 13px; } .main-countdown { padding:8px 0; } .event { min-height:58px; padding:8px 12px; } .events { gap:5px; } }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div class="date" id="utcDate">—</div>
+      <div class="clock" id="utcClock"><span id="utcHoursMinutes">--:--</span><span class="clock-seconds" id="utcSeconds">:--</span></div>
+    </header>
+
+    <div class="divider"></div>
+
+    <section class="blocks" aria-label="Horaire du vol">
+      <div class="block">
+        <label for="blockOut">BLOCK OUT</label>
+        <div class="block-time">
+          <span class="block-time-value" id="blockOutDisplay" aria-hidden="true">--:--</span>
+          <input id="blockOut" type="time" value="14:30" step="60" aria-label="Block Out">
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+    <div class="main-countdown" id="mainCountdown">--:--</div>
+    <div class="divider"></div>
+
+    <section aria-label="Principaux jalons">
+      <div class="section-head">
+        <div class="section-title">PRINCIPAUX JALONS</div>
+        <div class="section-actions">
+          <button class="add-milestone" id="addMilestoneBtn" type="button" aria-label="Ajouter un jalon" title="Ajouter un jalon">+</button>
+          <button class="restore" id="restoreBtn" type="button" aria-label="Restaurer les échéances masquées">↶ Restaurer</button>
+        </div>
+      </div>
+      <div class="events" id="events"></div>
+    </section>
+
+    <div class="bottom-tools">
+      <button class="tool" id="wakeBtn" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v2M5.64 5.64l1.42 1.42M3 12h2m14 0h2m-3.06-5.06 1.42-1.42M12 19v2M7 17a7 7 0 1 1 10 0c-.8.7-1 1.3-1 2H8c0-.7-.2-1.3-1-2Z"/><path d="M9 22h6"/></svg>
+        <span>Écran allumé</span>
+      </button>
+      <button class="tool" id="resetBtn" type="button" title="Réinitialiser le vol">↻ Nouveau vol</button>
+    </div>
+    <div class="hint">Toutes les heures sont en UTC · Toucher un jalon pour le masquer</div>
+  </main>
+  <dialog class="milestone-dialog" id="milestoneDialog" aria-labelledby="milestoneDialogTitle">
+    <form id="milestoneForm">
+      <h2 id="milestoneDialogTitle">Ajouter un jalon</h2>
+      <label class="milestone-field" for="milestoneName">
+        Nom du jalon
+        <input id="milestoneName" type="text" maxlength="40" autocomplete="off" required>
+      </label>
+      <label class="milestone-field" for="milestoneOffset">
+        Délai avant Block Out (minutes)
+        <input id="milestoneOffset" type="number" min="1" step="1" inputmode="numeric" required>
+      </label>
+      <div class="milestone-actions">
+        <button class="milestone-button" id="cancelMilestoneBtn" type="button">Annuler</button>
+        <button class="milestone-button primary" type="submit">Ajouter</button>
+      </div>
+    </form>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js" defer></script>
+</body>
+</html>
